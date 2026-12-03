@@ -144,3 +144,56 @@ The database location, `../JdbcDao/sudoku.db`, is also typed out in **three plac
 
 ## Reflection
 Overall, the layered structure makes the project easier to maintain. The game rules are separate from the UI, and adding a new way to save games would mostly mean adding a new DAO. The weakest part is the View: it has the messiest code (a big controller, a copied database path, a direct link to the database class) and **no tests**. That makes changes to the UI the riskiest part of the system.
+
+# 4. Testing and Build State
+
+## Are There Tests?
+Yes. The project has JUnit 5 tests in three of its four modules:
+
+| Module | Test files | What they test |
+|---|---|---|
+| **Model** | `SudokuBoardTest`, `SudokuFieldTest`, `SudokuBaseContainerTest`, `UniqueCheckerTest` | The board, cell values, rows/columns/boxes, and the Sudoku rules |
+| **Dao** | `FileSudokuBoardDaoTest`, `SudokuBoardDaoFactoryTest` | Saving and loading a board to a file, and the factory (2 tests) |
+| **JdbcDao** | `JdbcSudokuBoardDaoTest` | Saving, loading and listing boards in a real SQLite database (5 tests) |
+| **View** | *none* | Nothing. The build said "No tests to run" |
+
+They live in the usual Maven location: `<Module>/src/test/java/...`.
+
+## Were They Runnable?
+Yes, once the build issues from Section 1 were fixed. Running `mvn clean install` runs every test, and they all passed.
+
+The project also uses **JaCoCo** for code coverage, and the build prints "All coverage checks have been met". But the minimum coverage in `pom.xml` is set to `0.00`, so this check can never fail. Coverage is measured, but it isn't enforced. Also, high coverage only shows that the code *ran* during a test, not that the test checked the right result.
+
+![All tests passing](screenshots/all-tests-passing.png)
+
+## My Test: `DifficultyEnumTest`
+**File location:** `View/src/test/java/sudoku/view/DifficultyEnumTest.java`
+
+### What I tested and why
+I tested `DifficultyEnum.clearSudokuFieldsFromSudokuBoardBasedOnDifficulty()`. This is the method that turns a solved board into the puzzle the player sees, by emptying cells.
+
+I chose it because:
+- It's important: every new game depends on it.
+- It had **no tests**, and neither did anything else in the View module.
+- It's plain Java logic, so it can be tested without opening any JavaFX windows.
+
+The test has two parts:
+1. **Correct number of empty cells:** EASY empties 30 cells, MEDIUM 50 and HARD 70. I used a `@ParameterizedTest` so one test runs for all three difficulties.
+2. **Only empties cells:** every cell that isn't empty still has its original number, so clearing never changes the other numbers.
+
+The cells are chosen randomly, so the test doesn't check *which* cells are emptied, only *how many*, and that the rest are unchanged. That way it gives the same result every time it runs.
+
+### Unit test or integration test?
+It's a **unit test**. It tests one method on its own, entirely in memory, with no files, no database and no UI. It does use the real `SudokuBoard` and `BacktrackingSudokuSolver` to make a solved board, but those are simple in-memory objects from the Model, so the test stays fast and isolated.
+
+(For comparison, `JdbcSudokuBoardDaoTest` is an **integration test**, because it uses a real SQLite database.)
+
+### Was refactoring needed?
+No. `DifficultyEnum` doesn't use any JavaFX code, so I could test it as it is. I only had to create the `View/src/test/java` folder, because the View module didn't have one.
+
+However, the fact that it was so easy to test shows that this logic doesn't really belong in the View. In a refactor, I would move it into the Model module (as mentioned in Section 3).
+
+### Result
+After adding the test, the View module went from "No tests to run" to **4 tests passing** (3 for the difficulty levels + 1 for the unchanged numbers).
+
+![My test passing](screenshots/my-test-passing.png)
