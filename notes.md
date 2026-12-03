@@ -88,7 +88,8 @@ The problem it solves is simple: it gives a casual player an offline Sudoku game
 
 ## Limitations Observed While Playing
 - **No feedback on mistakes:** entering a wrong number does nothing. There is no highlighting, error message or "check" button.
-- **No win detection:** nothing tells the player when the puzzle is solved.
+- **Minimal win feedback:** when the board is completely and correctly filled, every cell turns green and locks, but there is no message and no option to start another game.
+- **Given cells can be overwritten:** the pre-filled clues are ordinary text fields, so the player can change them (`GameController.createTextField` never locks them).
 - **No reset or undo.**
 - **No way back to the main menu** from the game screen, even after saving. The player has to restart the application.
 
@@ -102,3 +103,44 @@ I changed the main menu heading to include my name. The heading comes from a res
 I found it by searching the View module for the word "Sudoku" (`grep -rn "Sudoku" View/src/main/resources View/src/main/java`). This also showed that the UI text is split between `.properties` bundles and hardcoded strings in the Java controllers.
 
 ![Main menu showing my name](screenshots/Name-Change.png)
+
+# 3. Architecture Exploration and Reflection
+
+## Architectural Style
+The project uses a **layered architecture**. It is split into four Maven modules, and each one builds on the ones below it:
+
+```
+View     ->  the JavaFX screens and controllers (what the user sees)
+JdbcDao  ->  saving/loading games in a SQLite database
+Dao      ->  saving/loading games in files + a common Dao interface
+Model    ->  the Sudoku board, the rules, and the solver
+```
+
+Inside the View, the code follows a simple **MVC** idea: the `.fxml` files are the views, `MainMenuController` and `GameController` are the controllers, and `SudokuBoard` is the model.
+
+## Separation Between UI and Logic
+**Good:** the Model, Dao and JdbcDao modules don't use JavaFX at all. For example, `GameController` doesn't check the Sudoku rules itself. It calls `sudokuBoard.checkEndGame()` from the Model and only changes the colours on screen.
+
+**Not so good:** some game logic ended up in the View:
+- `DifficultyEnum` (in the View) decides how many cells to empty (30, 50 or 70) and picks them at random. This belongs in the Model.
+- `GameController` creates and fills a new board itself, which is also Model work.
+
+## Where Coupling Is High
+**Example: the View depends directly on the database class.**
+`MainMenuController` and `SaveSudokuBoardToDatabaseStrategy` both import `JdbcSudokuBoardDao` and check `if (!(sudokuBoardDao instanceof JdbcSudokuBoardDao))`. The factory was designed so the View wouldn't need to know about the database class, but these two classes use it anyway, so changing the database code could break the UI.
+
+![Coupling Evidence](screenshots/Coupling-1.png)
+![Coupling Evidence](screenshots/Coupling-2.png)
+
+The database location, `../JdbcDao/sudoku.db`, is also typed out in **three places** in the View. If the file moves, all three have to be changed, and it only works when the app is started from the `View` folder.
+
+## Where Cohesion Is Strong or Weak
+**Strong:** the Model classes are small and do one job each. For example, `SudokuField` just holds one cell's value, and `UniqueChecker` just checks for duplicate numbers.
+
+**Weak:** `MainMenuController` is the biggest class (286 lines) and does too many things: difficulty selection, starting a game, loading from a file, loading from the database, changing the language, and showing the authors' names.
+
+## Other Things I Noticed
+- `primary.fxml` points to a controller class (`SudokuController`) that doesn't exist, so it is leftover, unused code.
+
+## Reflection
+Overall, the layered structure makes the project easier to maintain. The game rules are separate from the UI, and adding a new way to save games would mostly mean adding a new DAO. The weakest part is the View: it has the messiest code (a big controller, a copied database path, a direct link to the database class) and **no tests**. That makes changes to the UI the riskiest part of the system.
