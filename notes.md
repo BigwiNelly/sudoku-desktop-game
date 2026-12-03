@@ -61,5 +61,44 @@ The most important lesson was that "it works on my machine" depends heavily on t
 ![Build success](screenshots/Build-Success-1.png)
 ![Build success](screenshots/Build-Success-2.png)
 - Screenshot 1 & 2: `mvn clean install`, all modules SUCCESS, tests passing
+
+
 ![Build success](screenshots/Game-Running.png) 
 - Screenshot 2: application running
+
+# 2. Understanding the System
+
+## What the Project Does
+The Sudoku Desktop Game is a single-player desktop application for playing classic 9×9 Sudoku. It generates a new, randomly filled puzzle for each game, hides a number of cells depending on the chosen difficulty, and lets the player fill in the blanks. Games can be saved and resumed later, either as a file on disk or in a local SQLite database.
+
+The problem it solves is simple: it gives a casual player an offline Sudoku game with an unlimited supply of puzzles and a way to pick up where they left off. It's also clearly an educational project, since it demonstrates layered design, persistence through DAOs, and internationalization in a JavaFX application.
+
+## Major Features
+- **Puzzle generation:** every new game builds a complete, valid board (using a backtracking solver) and then removes cells. No two games are the same.
+- **Difficulty levels:** Easy, Medium and Hard. Higher difficulty means more empty cells.
+- **Save and load in two ways:**
+  - **File:** the player picks a folder and enters a name, and the board is saved to disk. "Load Game" opens a file chooser to resume it.
+  - **Database:** the player enters a name, and the board is saved to SQLite. "Load from DB" lists saved games by name in a drop-down.
+- **Two languages:** the interface can switch between English and Polish.
+
+## How a User Interacts With It
+1. **Main menu:** the user can change the language, choose a difficulty, start a **New Game**, **Load Game** from a file, **Load from DB**, or **Exit**.
+2. **Game screen:** a 9×9 grid where pre-filled cells are given and empty cells accept a digit typed from the keyboard.
+3. **Saving:** buttons on the game screen save to a file or to the database. Each one asks for a name for the save.
+
+## Limitations Observed While Playing
+- **No feedback on mistakes:** entering a wrong number does nothing. There is no highlighting, error message or "check" button.
+- **No win detection:** nothing tells the player when the puzzle is solved.
+- **No reset or undo.**
+- **No way back to the main menu** from the game screen, even after saving. The player has to restart the application.
+
+## Name-in-UI Modification
+I changed the main menu heading to include my name. The heading comes from a resource bundle, not from Java code, so the change was in:
+
+- `View/src/main/resources/sudoku/view/bundles/en_EN.properties`
+  `MENU_TITLE=Sudoku Main Menu` → `MENU_TITLE=Sudoku Main Menu - by Nelly`
+- `View/src/main/resources/sudoku/view/bundles/pl_PL.properties` (same change for the Polish version)
+
+I found it by searching the View module for the word "Sudoku" (`grep -rn "Sudoku" View/src/main/resources View/src/main/java`). This also showed that the UI text is split between `.properties` bundles and hardcoded strings in the Java controllers.
+
+![Main menu showing my name](screenshots/Name-Change.png)
