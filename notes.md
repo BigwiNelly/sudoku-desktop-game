@@ -197,3 +197,50 @@ However, the fact that it was so easy to test shows that this logic doesn't real
 After adding the test, the View module went from "No tests to run" to **4 tests passing** (3 for the difficulty levels + 1 for the unchanged numbers).
 
 ![My test passing](screenshots/my-test-passing.png)
+
+# 5. Maintenance Opportunity: Bug
+
+## The Problem
+When a game starts, some cells are already filled in (the "given" numbers, or clues). In a real Sudoku these can't be changed. In this game, **the player can click a given number and type over it**, or delete it.
+
+This breaks the game. A player can change the clues to make the puzzle easier, or delete one by accident and not know what it was.
+
+**Cause:** in `GameController.createTextField()`, every cell becomes a normal `TextField`. Nothing marks the given cells as read-only.
+
+![Overwriting a given cell to the right of the current selected Tile](screenshots/Before-Edit.png) 
+![It was give as a 9 but I could edit it to an 8](screenshots/After-Edit.png)
+
+## Affected Classes and Modules
+A proper fix touches **all four modules**, because the program doesn't keep track of which cells were given:
+
+| Module | File | Why it's affected |
+|---|---|---|
+| View | `GameController.java` | Has to lock the given cells (and could style them differently) |
+| View | `DifficultyEnum.java` | This is where cells get emptied, so it knows which cells stay as clues |
+| Model | `SudokuField.java` | Only stores a `value`. It has no way to say "this is a clue" |
+| Dao | `FileSudokuBoardDao.java` | Saves the board using Java serialization. A new field changes the saved format |
+| JdbcDao | `JdbcSudokuBoardDao.java`, `src/main/database/schema.sql` | The `SUDOKU_FIELDS` table only has `board_id, row, column, value`. There's no column for "given" |
+
+## Why It's Risky (Architectural Risk)
+- **Saved games:** if we only lock the cells that are non-empty when the screen opens, it works for new games. But when a saved game is loaded, the cells the *player* filled in are also non-empty, so they would get locked too. To do it properly, "is this a clue?" has to be saved with the board.
+- **Old save files could break:** `SudokuField` and `SudokuBoard` implement `Serializable` but don't define a `serialVersionUID`. Adding a new field changes the class, so **files saved before the change would fail to load**.
+- **Database change:** adding a column to `SUDOKU_FIELDS` means updating `schema.sql` and regenerating the jOOQ code. As Section 1 showed, the jOOQ code generation is easy to break.
+- **No UI tests:** the View module only has my `DifficultyEnumTest`, so nothing automatically checks how `GameController` behaves.
+
+**What needs protection by tests before changing anything:**
+- The existing save/load tests (`FileSudokuBoardDaoTest`, `JdbcSudokuBoardDaoTest`), plus new checks that a "given" cell is still given after saving and loading
+- A Model test that a given field stays marked as given
+- `DifficultyEnumTest`, extended to check that the remaining cells get marked as given
+
+## Where I Would Add a Seam
+A seam is a place where you can change behaviour without editing a lot of code around it.
+
+**Seam 1, in the Model (the main one):** add a `given` (fixed) flag to `SudokuField`, with an `isGiven()` method. `DifficultyEnum` marks the cells it doesn't clear as given. Then `GameController` just asks each field:
+```java
+if (sudokuField.isGiven()) {
+    textField.setEditable(false);
+}
+```
+Because the decision lives in the Model, it can be unit-tested without JavaFX, and the View only displays it.
+
+**Seam 2, persistence:** the `Dao` interface is already a seam. The file and database DAOs can each be updated to save the new flag *without changing the `Dao` interface* or any code that calls it.
