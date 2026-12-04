@@ -4,7 +4,7 @@
 - **OS:** macOS 26.3 (Apple Silicon, aarch64)
 - **Java:** JDK 21.0.11 (JetBrains Runtime, bundled with IntelliJ) for the terminal `java`/`javac`; Homebrew OpenJDK 25 was also installed and was being used by Maven by default
 - **Build tool:** Apache Maven 3.9.11 (Homebrew)
-- **IDE:** IntelliJ IDEA
+- **IDE:** Visual Studio Code
 - **Project:** Sudoku Desktop Game, forked and cloned from GitHub
 
 ## Steps Taken
@@ -58,13 +58,14 @@ I worked mainly by reading the build output instead of by trial and error: I che
 The most important lesson was that "it works on my machine" depends heavily on things that aren't pinned. One missing `<version>` tag let the build drift to a newer jOOQ release and break compilation, and the result looked like a code problem when it was really a configuration problem. Having two JDKs installed added a second, quieter layer of confusion: the terminal and Maven were using different Java versions. Reading warnings carefully, especially the ones that seemed like noise, turned out to be the fastest way to the root causes. In future I would check `mvn -v`, pin versions, and do a clean rebuild before assuming the code itself is broken.
 
 ## Evidence
-![Build success](screenshots/Build-Success-1.png)
-![Build success](screenshots/Build-Success-2.png)
-- Screenshot 1 & 2: `mvn clean install`, all modules SUCCESS, tests passing
+![Build output with tests running](screenshots/Build-Success-1.png)
+*Figure 1: `mvn clean install`, tests running*
 
+![Build success for all modules](screenshots/Build-Success-2.png)
+*Figure 2: BUILD SUCCESS for all 5 modules*
 
-![Build success](screenshots/Game-Running.png) 
-- Screenshot 2: application running
+![Application running](screenshots/Game-Running.png)
+*Figure 3: The application running*
 
 # 2. Understanding the System
 
@@ -103,6 +104,7 @@ I changed the main menu heading to include my name. The heading comes from a res
 I found it by searching the View module for the word "Sudoku" (`grep -rn "Sudoku" View/src/main/resources View/src/main/java`). This also showed that the UI text is split between `.properties` bundles and hardcoded strings in the Java controllers.
 
 ![Main menu showing my name](screenshots/Name-Change.png)
+*Figure 4: Main menu title showing my name*
 
 # 3. Architecture Exploration and Reflection
 
@@ -129,8 +131,11 @@ Inside the View, the code follows a simple **MVC** idea: the `.fxml` files are t
 **Example: the View depends directly on the database class.**
 `MainMenuController` and `SaveSudokuBoardToDatabaseStrategy` both import `JdbcSudokuBoardDao` and check `if (!(sudokuBoardDao instanceof JdbcSudokuBoardDao))`. The factory was designed so the View wouldn't need to know about the database class, but these two classes use it anyway, so changing the database code could break the UI.
 
-![Coupling Evidence](screenshots/Coupling-1.png)
-![Coupling Evidence](screenshots/Coupling-2.png)
+![Coupling in MainMenuController](screenshots/Coupling-1.png)
+*Figure 5: `MainMenuController` importing and checking `JdbcSudokuBoardDao`*
+
+![Coupling in SaveSudokuBoardToDatabaseStrategy](screenshots/Coupling-2.png)
+*Figure 6: The same check in `SaveSudokuBoardToDatabaseStrategy`*
 
 The database location, `../JdbcDao/sudoku.db`, is also typed out in **three places** in the View. If the file moves, all three have to be changed, and it only works when the app is started from the `View` folder.
 
@@ -165,6 +170,7 @@ Yes, once the build issues from Section 1 were fixed. Running `mvn clean install
 The project also uses **JaCoCo** for code coverage, and the build prints "All coverage checks have been met". But the minimum coverage in `pom.xml` is set to `0.00`, so this check can never fail. Coverage is measured, but it isn't enforced. Also, high coverage only shows that the code *ran* during a test, not that the test checked the right result.
 
 ![All tests passing](screenshots/all-tests-passing.png)
+*Figure 7: All existing tests passing*
 
 ## My Test: `DifficultyEnumTest`
 **File location:** `View/src/test/java/sudoku/view/DifficultyEnumTest.java`
@@ -197,6 +203,7 @@ However, the fact that it was so easy to test shows that this logic doesn't real
 After adding the test, the View module went from "No tests to run" to **4 tests passing** (3 for the difficulty levels + 1 for the unchanged numbers).
 
 ![My test passing](screenshots/my-test-passing.png)
+*Figure 8: `DifficultyEnumTest` passing (4 tests)*
 
 # 5. Maintenance Opportunity: Bug
 
@@ -207,8 +214,11 @@ This breaks the game. A player can change the clues to make the puzzle easier, o
 
 **Cause:** in `GameController.createTextField()`, every cell becomes a normal `TextField`. Nothing marks the given cells as read-only.
 
-![Overwriting a given cell to the right of the current selected Tile](screenshots/Before-Edit.png) 
-![It was give as a 9 but I could edit it to an 8](screenshots/After-Edit.png)
+![Given cell before editing](screenshots/Before-Edit.png)
+*Figure 9: A given cell (9) before editing*
+
+![Given cell after editing](screenshots/After-Edit.png)
+*Figure 10: The same given cell changed to 8, which shouldn't be allowed*
 
 ## Affected Classes and Modules
 A proper fix touches **all four modules**, because the program doesn't keep track of which cells were given:
