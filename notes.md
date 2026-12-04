@@ -244,3 +244,49 @@ if (sudokuField.isGiven()) {
 Because the decision lives in the Model, it can be unit-tested without JavaFX, and the View only displays it.
 
 **Seam 2, persistence:** the `Dao` interface is already a seam. The file and database DAOs can each be updated to save the new flag *without changing the `Dao` interface* or any code that calls it.
+
+# 6. Overall Maintainability Assessment
+
+## Is the System Actively Maintained?
+**No.** The Git history shows 92 commits between **March 26 and June 23, 2024**, by two developers. The last change was a merged pull request on June 23, 2024 that cleaned up the main menu and added screenshots to the README ("prep for publication"). After that there were no commits for about 2.5 years, until my own changes. The authors' names and student number appear in the app itself, so it looks like a **finished university project** that was published and then left alone.
+
+Other signs that nobody has been maintaining it:
+- The build no longer worked "out of the box". An unpinned plugin version (`jooq-codegen-maven`) let a newer release in, and it broke compilation (Section 1).
+- JaCoCo 0.8.11 can't handle newer Java versions like Java 25.
+
+## Is Technical Debt Visible?
+Yes. Examples I found:
+- **Build debt:** the missing plugin version, test libraries (JUnit, Checkstyle) declared in `compile` scope instead of `test`, and `logback.xml` copied into every module.
+- **Copy-paste code:** the database path `../JdbcDao/sudoku.db` appears 3 times, the `instanceof JdbcSudokuBoardDao` check twice, and the "open the game screen" code 3 times.
+- **Leftovers:** `primary.fxml` points to a class that doesn't exist, there's a `// TODO - think about the size of the board` in `DifficultyEnum`, and the board size `9` is hardcoded there even though `SudokuBoard` has a `BOARD_SIZE` constant.
+- **Tests that don't enforce anything:** the JaCoCo minimum coverage is `0.00`, and the View module had no tests at all before mine.
+
+## Are SOLID Principles Respected or Violated?
+| Principle | Respected | Violated |
+|---|---|---|
+| **S** (Single Responsibility) | Model classes like `SudokuField` and `UniqueChecker` each do one job | `MainMenuController` (286 lines) handles difficulty, loading, the database, language and authors |
+| **O** (Open/Closed) | A new way of saving can be added as a new `SaveSudokuBoardStrategy` without changing `GameController` | Adding a difficulty means editing the `switch` inside `DifficultyEnum` |
+| **L** (Liskov Substitution) | `FileSudokuBoardDao` and `JdbcSudokuBoardDao` both implement `Dao<SudokuBoard>` | The View checks `instanceof JdbcSudokuBoardDao`, which means it doesn't trust that any `Dao` will work |
+| **I** (Interface Segregation) | `Dao<T>` is small: only `read`, `write`, `names`, `close` | (no clear violation found) |
+| **D** (Dependency Inversion) | `SudokuBoard` receives a `SudokuSolver` interface in its constructor | `GameController` creates `new BacktrackingSudokuSolver()` itself, and the View imports the concrete `JdbcSudokuBoardDao` |
+
+Overall, the **Model and Dao layers follow SOLID quite well**, while the **View layer breaks it the most**.
+
+## How Hard Would It Be to Extend Long-Term?
+- **Hard:** anything in the UI, for example a "back to menu" button, a timer, or locking given cells (Section 5). The View has big controllers, copied code, no real tests, and direct links to the database class.
+- **Fragile setup:** a new developer has to fix the build and use the right Java version first (Section 1), and the database only works if the app is started from the `View` folder.
+
+## Incremental Improvement or Major Refactor?
+**I recommend incremental improvement.** A major rewrite isn't needed:
+- The overall design (layers, DAO, Strategy, Factory) is good.
+- The codebase is small.
+- The Model and data layers already have tests.
+
+The problems are concentrated in a few places, so they can be fixed one step at a time, adding tests before each change (as we learned with seams and characterization tests):
+1. **Fix the build:** pin all plugin versions, move test libraries to `test` scope, and update old dependencies.
+2. **Remove duplication:** put the database path and the "open game screen" code in one place each.
+3. **Use the abstractions properly:** remove the `instanceof JdbcSudokuBoardDao` checks and depend only on `Dao`.
+4. **Move logic out of the View:** move `DifficultyEnum`'s clearing logic and the board setup into the Model.
+5. **Split `MainMenuController`** into smaller pieces, and add tests as the logic moves out of the UI.
+
+A big refactor would carry more risk than it's worth. The View has almost no tests to catch mistakes, so rewriting it all at once could easily break features that work today. Small, tested steps keep the game working the whole time.
